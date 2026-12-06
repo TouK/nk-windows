@@ -115,6 +115,7 @@
   },
   "dependencies": {
     "@emotion/css": "11.13.5",
+    "@emotion/is-prop-valid": "1.4.0",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@juggle/resize-observer": "3.4.0",

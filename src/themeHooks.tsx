@@ -18,21 +18,6 @@ export function useFrameTheme() {
   return { windowTheme, windowMargin };
 }
 
-export function useSurfaceTheme() {
-  const { colors, spacing = {}, backgroundOpacity, backdropFilter } = useTheme();
-  const { baseUnit = 0 } = spacing;
-  return useMemo(
-    () =>
-      css({
-        backdropFilter: backdropFilter,
-        background: rgba(colors.primaryBackground, backgroundOpacity),
-        boxShadow: `0 4px 16px 0 ${rgba(colors.borderColor, 0.5)}`,
-        border: `${Math.round(baseUnit / 2)}px solid ${colors?.borderColor}`,
-      }),
-    [backdropFilter, backgroundOpacity, baseUnit, colors.borderColor, colors.primaryBackground],
-  );
-}
-
 export function useModalMaskTheme() {
   const theme = useTheme();
   const modalMaskTheme = css({
