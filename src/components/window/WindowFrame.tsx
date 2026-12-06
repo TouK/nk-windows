@@ -3,7 +3,7 @@ import { isEqual } from "lodash";
 import { mapValues } from "lodash/fp";
 import React, { forwardRef, PropsWithChildren, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import FocusLock from "react-focus-lock";
-import { HandleClasses, Position, Rnd, RndResizeCallback } from "react-rnd";
+import { HandleClasses, Position, Rnd, RndDragCallback, RndResizeCallback } from "react-rnd";
 import { CSSTransition } from "react-transition-group";
 import { useDebounce, useMutationObserver, usePreviousDifferent, usePreviousImmediate } from "rooks";
 import { DRAG_HANDLE_CLASS_NAME, DRAG_PREVENT_CLASS_NAME, RESIZE_HANDLE_CLASS_NAME } from "../../consts";
@@ -292,6 +292,21 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
     }
   }, [getSnapSide, maximized, resizable]);
 
+  const onDragStart = useCallback<RndDragCallback>(
+    (e) => {
+      touch();
+      if (e.type !== "mousedown") {
+        return;
+      }
+      // react-draggable only makes the selection transparent while dragging, browsers with highlight inheritance show it anyway,
+      // so a drag must not start one (text and elements under the window got selected)
+      e.preventDefault();
+      // that also stops the browser from moving focus to the window (which brings it to front), do it the same way
+      ref.current?.focus({ preventScroll: true });
+    },
+    [touch],
+  );
+
   const onDragStop = useCallback(
     (e, { x, y }) => {
       if (!dragging.current) {
@@ -432,7 +447,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
             resizeHandleClasses={resizeHandleClasses}
             onDrag={onDrag}
             onMouseDown={touch}
-            onDragStart={touch}
+            onDragStart={onDragStart}
             onResizeStart={onResizeStart}
             onDragStop={onDragStop}
             dragHandleClassName={DRAG_HANDLE_CLASS_NAME}
