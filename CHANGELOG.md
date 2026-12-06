@@ -1,3 +1,18 @@
+# [1.12.0-beta.1](https://github.com/TouK/nk-windows/compare/v1.11.0...v1.12.0-beta.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* don't crash where visualViewport is not available ([1131e47](https://github.com/TouK/nk-windows/commit/1131e4782e9acf22f52c10094a3c6441324802b1))
+* don't select text and elements under the window while dragging it ([b728482](https://github.com/TouK/nk-windows/commit/b7284824dfe0e62d27bd1da892ecabeaeab94ebb))
+
+
+### Features
+
+* allow replacing the window surface (background, border, shadow) with a custom component ([03b5494](https://github.com/TouK/nk-windows/commit/03b5494be65116bb5e76104e404e8f3c8fb69cdc))
+* export WindowSurfaceOwnProps ([3e70511](https://github.com/TouK/nk-windows/commit/3e7051161761780b8652c5c9269cec1ef5f381bf))
+* make the default window surface extendable with styled and window hooks ([ee9d294](https://github.com/TouK/nk-windows/commit/ee9d294b618e3d5fa5c694529f9a1847e8376ee4))
+
 # [1.11.0](https://github.com/TouK/nk-windows/compare/v1.10.1...v1.11.0) (2026-12-06)
 
 
