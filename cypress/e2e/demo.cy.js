@@ -132,6 +132,39 @@ context("WM", () => {
     });
   });
 
+  it("should not start a text selection when dragging a window", () => {
+    cy.viewport(1280, 720);
+    cy.contains("not modal").click();
+    cy.contains("not modal").click();
+    cy.get("[data-testid='window-frame']").should("have.length", 2);
+    cy.get("[data-testid='window-frame']").first().as("first");
+    cy.get("[data-testid='window-frame']").last().as("second");
+    cy.get("@second").should(($el) => {
+      expect($el[0].contains($el[0].ownerDocument.activeElement)).to.equal(true);
+    });
+
+    // the browser starts a selection on mousedown, it would grow over the page while dragging
+    cy.get("@first")
+      .find(".drag-handle")
+      .first()
+      .then(($handle) => {
+        const { left, top } = $handle[0].getBoundingClientRect();
+        const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, clientX: left + 5, clientY: top + 5 });
+        $handle[0].dispatchEvent(event);
+        expect(event.defaultPrevented).to.equal(true);
+      });
+    cy.get("@first").find(".drag-handle").first().trigger("mouseup", { force: true });
+
+    // the window still gets focus and comes to front
+    cy.get("@first").should(($el) => {
+      expect($el[0].contains($el[0].ownerDocument.activeElement)).to.equal(true);
+    });
+    cy.get("[data-testid='window-frame']").should(($frames) => {
+      const zIndex = (el) => Number(el.parentElement.style.zIndex);
+      expect(zIndex($frames[0])).to.be.greaterThan(zIndex($frames[1]));
+    });
+  });
+
   it("should round translation coords", () => {
     cy.contains("not modal").click();
     cy.get("[data-testid='window-frame']")
