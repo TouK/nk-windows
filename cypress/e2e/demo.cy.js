@@ -172,3 +172,61 @@ context("WM", () => {
     });
   });
 });
+
+context("WM with custom surface", () => {
+  beforeEach(() => {
+    cy.viewport(1280, 720);
+    cy.visit("iframe.html?args=&id=demo--custom-surface&viewMode=story");
+  });
+
+  const getSurface = () => cy.get("[data-testid='window']").parent();
+
+  it("should draw the window with the custom surface", () => {
+    cy.contains("with title").click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    getSurface().as("surface");
+
+    // the frame only positions the window, the look comes from the surface
+    cy.get("@window").should(($el) => {
+      const style = getComputedStyle($el[0]);
+      expect(style.backgroundColor).to.equal("rgba(0, 0, 0, 0)");
+      expect(style.boxShadow).to.equal("none");
+    });
+    cy.get("@surface").should(($el) => {
+      const style = getComputedStyle($el[0]);
+      expect(style.borderTopLeftRadius).to.equal("24px");
+      expect(style.overflow).to.equal("hidden");
+      // focused window (autofocus), state from the surface props
+      expect(style.boxShadow).to.contain("rgba(0, 130, 194, 0.8)");
+    });
+
+    // the surface fills the frame and its rounded corner is not drawn
+    cy.get("@window").should(($el) => {
+      const frame = $el[0].getBoundingClientRect();
+      const surface = $el[0].querySelector("[data-testid='window']").parentElement;
+      const box = surface.getBoundingClientRect();
+      expect(box.width).to.be.closeTo(frame.width, 1);
+      expect(box.height).to.be.closeTo(frame.height, 1);
+      const doc = $el[0].ownerDocument;
+      expect(surface.contains(doc.elementFromPoint(frame.left + 2, frame.top + 2))).to.equal(false);
+      expect(surface.contains(doc.elementFromPoint(frame.left + frame.width / 2, frame.top + 2))).to.equal(true);
+    });
+
+    // maximized window gets square corners
+    cy.get("@window").find("button[name='zoom']").click();
+    cy.get("@window").should(($el) => {
+      expect($el[0].getBoundingClientRect().top).to.be.closeTo(0, 1);
+    });
+    cy.get("@surface").should(($el) => {
+      expect(getComputedStyle($el[0]).borderTopLeftRadius).to.equal("0px");
+    });
+  });
+
+  it("should give window data to the surface through a window hook", () => {
+    cy.contains("button", /^add\(danger\)$/).click();
+    cy.get("[data-testid='window-frame']").should("be.visible");
+    getSurface().should(($el) => {
+      expect(getComputedStyle($el[0]).backgroundColor).to.equal("rgba(255, 120, 120, 0.35)");
+    });
+  });
+});
