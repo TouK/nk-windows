@@ -4,7 +4,7 @@ export { FooterButtonProps as WindowButtonProps } from "./components/window/foot
 export { WindowId, WindowType } from "./types";
 export { useWindowManager, useOverflow, useContentScroll, useWindowContext } from "./hooks";
 export { WindowManager as WindowManagerProvider, WindowManagerComponents } from "./components/WindowManager";
-export { WindowSurfaceProps, WindowSurfaceComponent } from "./components/window/WindowSurface";
+export { WindowSurfaceProps, WindowSurfaceOwnProps, WindowSurfaceComponent } from "./components/window/WindowSurface";
 export { DefaultContent, DefaultContentProps } from "./components/window/DefaultContent";
 export * as DefaultComponents from "./components/window/defaultComponents";
 export { DRAG_PREVENT_CLASS_NAME } from "./consts";
