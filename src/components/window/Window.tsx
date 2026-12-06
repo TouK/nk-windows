@@ -3,13 +3,15 @@ import { useWindowManager, useWindowZoom } from "../../hooks";
 import { WindowWithOrder } from "../../types";
 import { ContentGetter, WindowContent } from "./WindowContent";
 import { WindowFrame } from "./WindowFrame";
+import { WindowSurfaceComponent } from "./WindowSurface";
 
 export interface WindowProps {
   data: WindowWithOrder;
   contentGetter: ContentGetter;
+  Surface?: WindowSurfaceComponent;
 }
 
-export const Window = forwardRef<HTMLDivElement, WindowProps>(({ data, contentGetter }, ref) => {
+export const Window = forwardRef<HTMLDivElement, WindowProps>(({ data, contentGetter, Surface }, ref) => {
   const { isResizable, isStatic, focusParent, id, order, shouldCloseOnEsc } = data;
 
   const { focus: onFocus, close: onClose, frontWindow } = useWindowManager(id);
@@ -23,6 +25,8 @@ export const Window = forwardRef<HTMLDivElement, WindowProps>(({ data, contentGe
 
   return (
     <WindowFrame
+      data={data}
+      Surface={Surface}
       zIndex={order}
       focusGroup={focusParent}
       onFocus={onFocus}
