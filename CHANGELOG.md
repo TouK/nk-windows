@@ -1,3 +1,21 @@
+# [1.11.0](https://github.com/TouK/nk-windows/compare/v1.10.1...v1.11.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* constrain auto-sized windows within viewport margins ([f6ec175](https://github.com/TouK/nk-windows/commit/f6ec175073ddbeb82ae18400b7fea9ffc22cf56b))
+* **deps:** bump lodash to 4.18.1 ([bfd157d](https://github.com/TouK/nk-windows/commit/bfd157d10f061cb3d5795567c98080dddaa086e6))
+* keep positions of open windows when another window opens ([3e420b3](https://github.com/TouK/nk-windows/commit/3e420b34951a3225c56e091e198f4a06f4fd2aeb))
+* remove findDOMNode dependency ([f4fedf0](https://github.com/TouK/nk-windows/commit/f4fedf055e7c7e37e4cb2f73fd159d6477042bd1))
+* restore window to its position and content size after maximize ([52440f0](https://github.com/TouK/nk-windows/commit/52440f09900b9fe1408716632b7ef65230d678b3))
+* show a new window on top of the others from the start of its fade-in ([ff428b6](https://github.com/TouK/nk-windows/commit/ff428b65811a0daa3d4e88d2fd6e270d9e216231))
+* window resize to the top stopping before the viewport edge ([ad82ed9](https://github.com/TouK/nk-windows/commit/ad82ed96bc4794fd196bdf902d71e3a8c5d212cb))
+
+
+### Features
+
+* expand window to viewport edge on resize handle double click ([1bf186b](https://github.com/TouK/nk-windows/commit/1bf186b655a2f5b1ad001dde6c8dc1230e615df0))
+
 # [1.11.0-beta.2](https://github.com/TouK/nk-windows/compare/v1.11.0-beta.1...v1.11.0-beta.2) (2026-11-11)
 
 
