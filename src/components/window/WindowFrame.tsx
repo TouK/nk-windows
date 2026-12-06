@@ -3,10 +3,10 @@ import { isEqual } from "lodash";
 import { mapValues } from "lodash/fp";
 import React, { forwardRef, PropsWithChildren, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import FocusLock from "react-focus-lock";
-import { Position, Rnd } from "react-rnd";
+import { HandleClasses, Position, Rnd, RndResizeCallback } from "react-rnd";
 import { CSSTransition } from "react-transition-group";
 import { useDebounce, useMutationObserver, usePreviousDifferent, usePreviousImmediate } from "rooks";
-import { DRAG_HANDLE_CLASS_NAME, DRAG_PREVENT_CLASS_NAME } from "../../consts";
+import { DRAG_HANDLE_CLASS_NAME, DRAG_PREVENT_CLASS_NAME, RESIZE_HANDLE_CLASS_NAME } from "../../consts";
 import { useViewportSize } from "../../hooks";
 import { useScrollFix } from "../../hooks/useScrollFix";
 import { useFrameTheme } from "../../themeHooks";
@@ -58,6 +58,32 @@ function calcCoord(start: number, end: number, size: number, viewportSize: numbe
 
 const roundCoords = mapValues<Coords, number>(Math.round);
 
+const resizeDirections = ["top", "right", "bottom", "left", "topRight", "bottomRight", "bottomLeft", "topLeft"] as const;
+type ResizeDirection = (typeof resizeDirections)[number];
+
+const getResizeHandleClass = (direction: ResizeDirection) => `${RESIZE_HANDLE_CLASS_NAME}-${direction}`;
+
+const resizeHandleClasses = resizeDirections.reduce<HandleClasses>(
+  (classes, direction) => ({ ...classes, [direction]: cx(RESIZE_HANDLE_CLASS_NAME, getResizeHandleClass(direction)) }),
+  {},
+);
+
+// resizing covers the page with an overlay on mousedown, so the browser never fires dblclick on a resize handle
+const DOUBLE_CLICK_TIME = 500;
+
+function expandBox(box: Box, direction: ResizeDirection, viewport: Size, margin: number): Box {
+  const right = box.x + box.width;
+  const bottom = box.y + box.height;
+  const x = Math.round(/left/i.test(direction) ? margin : box.x);
+  const y = Math.round(/top/i.test(direction) ? margin : box.y);
+  return {
+    x,
+    y,
+    width: Math.round((/right/i.test(direction) ? viewport.width - margin : right) - x),
+    height: Math.round((/bottom/i.test(direction) ? viewport.height - margin : bottom) - y),
+  };
+}
+
 function useContentVisibility(ref: React.MutableRefObject<HTMLElement>, onContentChange?: (children: Element) => void) {
   const [firstChild, setFirstChild] = useState<Element>();
   if (firstChild !== ref.current?.children[0]) {
@@ -104,6 +130,10 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   } = props;
   const { minWidth = props.minWidth ?? 400, minHeight = props.minHeight ?? 140 } = layoutData;
   const ref = useRef<HTMLDivElement>();
+  const rndNodeRef = useRef<HTMLElement>(null);
+  const rndRef = useCallback((instance: InstanceType<typeof Rnd>) => {
+    rndNodeRef.current = instance?.resizableElement?.current || null;
+  }, []);
   const viewport = useViewportSize();
   const [position, setPosition] = useState<Coords>();
   const [size, setSize] = useState<Size>(() => {
@@ -113,7 +143,6 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
       width: left >= 0 && right >= 0 ? viewport.width - left - right : width ?? props.width,
     };
   });
-  const prevSize = usePreviousImmediate(size);
 
   const { focusWrapperTheme, windowTheme, windowMargin } = useFrameTheme();
   const dragging = useRef(false);
@@ -121,14 +150,17 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   const [touched, _setTouched] = useState(false);
   const touch = useCallback(() => _setTouched(true), []);
 
+  // drawn once, untouched windows are centered again on rerenders and opening another window would move them
+  const [randomOffset] = useState<Coords>(() => ({ x: random(randomizePosition), y: random(randomizePosition) }));
+
   const forceCenterWindow = useCallback(
     (initialPosition: Coords) => {
       if (ref.current) {
-        const randomize = mapValues<Coords, number>((v: number) => Math.max(0, v + random(randomizePosition)));
         const { height, width } = ref.current.getBoundingClientRect();
-        const x = (viewport.width - width) / 2;
-        const y = (viewport.height * 0.75 - height) / 2;
-        const center = randomize({ x, y });
+        const center = {
+          x: Math.max(0, (viewport.width - width) / 2 + randomOffset.x),
+          y: Math.max(0, (viewport.height * 0.75 - height) / 2 + randomOffset.y),
+        };
 
         setPosition(
           roundCoords({
@@ -138,19 +170,45 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
         );
       }
     },
-    [randomizePosition, viewport.height, viewport.width],
+    [randomOffset, viewport.height, viewport.width],
   );
 
+  const centerWindow = useCallback(() => {
+    const { height, width } = ref.current.getBoundingClientRect();
+    const { right, bottom, left, top } = layoutData;
+    forceCenterWindow({
+      x: !(left >= 0) && right >= 0 ? viewport.width - right - width : left,
+      y: !(top >= 0) && bottom >= 0 ? viewport.height - bottom - height : top,
+    });
+  }, [forceCenterWindow, layoutData, viewport.height, viewport.width]);
+
+  // the frame still has its maximized size in the first render after restore
+  const wasMaximizedLastRender = usePreviousImmediate(maximized);
+  const justRestored = wasMaximizedLastRender && !maximized;
+
   const onContentChanged = useCallback(() => {
-    if (!touched) {
-      const { height, width } = ref.current.getBoundingClientRect();
-      const { right, bottom, left, top } = layoutData;
-      forceCenterWindow({
-        x: !(left >= 0) && right >= 0 ? viewport.width - right - width : left,
-        y: !(top >= 0) && bottom >= 0 ? viewport.height - bottom - height : top,
-      });
+    // centering a maximized frame would move the restored window to the corner
+    if (!touched && !maximized && !justRestored) {
+      centerWindow();
     }
-  }, [forceCenterWindow, layoutData, touched, viewport.height, viewport.width]);
+  }, [centerWindow, justRestored, maximized, touched]);
+
+  // a window opened maximized has no position to restore to
+  useLayoutEffect(() => {
+    if (!justRestored || position || touched) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      const node = rndNodeRef.current;
+      if (!node) {
+        return;
+      }
+      // measure the restored size instead of a frame of the zoom transition, centering after the transition would make the window jump
+      node.style.transition = "none";
+      centerWindow();
+      node.style.transition = "";
+    });
+  }, [centerWindow, justRestored, position, touched]);
 
   const contentAvailable = useContentVisibility(ref, onContentChanged);
 
@@ -234,21 +292,57 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
     [onSideSnap, onSnapCallback, savePosition, side],
   );
 
+  // size before maximize, with undefined dimensions for windows that fit their content
+  const sizeBeforeMaximize = useRef<Size>();
+
   const onEnter = useCallback(() => {
+    sizeBeforeMaximize.current = size;
     const { height, width } = ref.current.getBoundingClientRect();
     setSize({ width, height });
-  }, []);
+  }, [size]);
+
+  const onExit = useCallback(() => {
+    // keep the position from before maximize
+    if (position) {
+      touch();
+    }
+  }, [position, touch]);
 
   const onExited = useCallback(() => {
-    setSize(prevSize || null);
-  }, [prevSize]);
+    setSize(sizeBeforeMaximize.current || null);
+  }, []);
 
-  const onResizeStop = useCallback(
-    (e, dir, el, delta, position) => {
+  const onResizeStart = useCallback(() => {
+    touch();
+    const { width, height } = ref.current.getBoundingClientRect();
+    setSize({ width, height });
+  }, [touch]);
+
+  const lastResizeClick = useRef<{ direction: ResizeDirection; time: number }>();
+
+  const onResizeStop = useCallback<RndResizeCallback>(
+    (e, direction, el, delta, position) => {
       const { width, height } = el.getBoundingClientRect();
-      setFrameBox({ ...position, width, height });
+      const box = { ...position, width, height };
+
+      if (delta.width || delta.height) {
+        lastResizeClick.current = undefined;
+        setFrameBox(box);
+        return;
+      }
+
+      const lastClick = lastResizeClick.current;
+      const time = Date.now();
+      if (lastClick?.direction === direction && time - lastClick.time < DOUBLE_CLICK_TIME) {
+        lastResizeClick.current = undefined;
+        setFrameBox(expandBox(box, direction, viewport, windowMargin));
+        return;
+      }
+
+      lastResizeClick.current = { direction, time };
+      setFrameBox(box);
     },
-    [setFrameBox],
+    [setFrameBox, viewport, windowMargin],
   );
 
   const [focused, setFocused] = useState(false);
@@ -263,9 +357,10 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   const maxSize = useMemo(
     () => ({
       width: `calc(100% - ${position?.x <= windowMargin ? windowMargin * 2 : position?.x || 0}px)`,
-      height: viewport.height - (position?.y <= windowMargin ? windowMargin * 2 : position?.y || 0),
+      // position limits per resize direction come from Rnd bounds, a position-based value would stop resizing to the top
+      height: viewport.height - windowMargin * 2,
     }),
-    [windowMargin, position, viewport.height],
+    [windowMargin, position?.x, viewport.height],
   );
 
   const normalizeMinSize = useCallback(
@@ -292,11 +387,21 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   useScrollFix(ref.current);
 
   return (
-    <div ref={windowRef}>
+    // the fade-in opacity makes this wrapper a stacking context, without its own zIndex a new window would show up below the others
+    <div ref={windowRef} style={{ position: "relative", zIndex }}>
       {/*fallback animation for lazy loaded content*/}
       <CSSTransition nodeRef={ref} in={contentAvailable} timeout={250} classNames={defaultFadeAnimation}>
-        <CSSTransition in={maximized} timeout={250} classNames={zoomAnimation} onEnter={onEnter} onExited={onExited}>
+        <CSSTransition
+          nodeRef={rndNodeRef}
+          in={maximized}
+          timeout={250}
+          classNames={zoomAnimation}
+          onEnter={onEnter}
+          onExit={onExit}
+          onExited={onExited}
+        >
           <Rnd
+            ref={rndRef}
             disableDragging={maximized || !moveable}
             enableResizing={resizable && !maximized}
             className={cx(windowClass, windowTheme)}
@@ -309,17 +414,28 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
             maxHeight={maxSize.height}
             maxWidth={maxSize.width}
             onResizeStop={onResizeStop}
+            resizeHandleClasses={resizeHandleClasses}
             onDrag={onDrag}
             onMouseDown={touch}
             onDragStart={touch}
-            onResizeStart={touch}
+            onResizeStart={onResizeStart}
             onDragStop={onDragStop}
             dragHandleClassName={DRAG_HANDLE_CLASS_NAME}
             cancel={`a[href], textarea, input, select, button, ${DRAG_PREVENT_CLASS_NAME}`}
             data-testid="window-frame"
           >
             {/* trap keyboard focus within group (windows opened since last modal) */}
-            <FocusLock className={css({ flex: 1 })} group={focusGroup} disabled={!focusGroup} returnFocus autoFocus>
+            <FocusLock
+              className={css({
+                flex: 1,
+                display: "flex",
+                maxHeight: size?.height != null ? undefined : viewport.height - Math.max(windowMargin, position?.y || 0) - windowMargin,
+              })}
+              group={focusGroup}
+              disabled={!focusGroup}
+              returnFocus
+              autoFocus
+            >
               <div
                 ref={ref}
                 onFocus={focus}

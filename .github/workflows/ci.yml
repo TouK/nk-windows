@@ -5,9 +5,9 @@ name: CI
 
 on:
   push:
-    branches: [ master, dev ]
+    branches: [master, dev]
   pull_request:
-    branches: [ master, dev ]
+    branches: [master, dev]
 
 jobs:
   setup:
@@ -27,11 +27,11 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    needs: [ setup ]
+    needs: [setup]
 
     strategy:
       matrix:
-        node-version: [ 20 ]
+        node-version: [20]
 
     steps:
       - name: Cancel previous runs
@@ -80,7 +80,7 @@ jobs:
         uses: thollander/actions-comment-pull-request@v1
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          message: '${{ steps.update_snapshots.outputs.pull-request-operation }}: #${{ steps.update_snapshots.outputs.pull-request-number }}'
+          message: "${{ steps.update_snapshots.outputs.pull-request-operation }}: #${{ steps.update_snapshots.outputs.pull-request-number }}"
 
       - uses: codecov/codecov-action@v3
       - name: Store test results
@@ -97,38 +97,38 @@ jobs:
 
   release:
     name: Release
-    needs: [ "build" ]
+    needs: ["build"]
     if: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/cache@v3
+      - uses: actions/setup-node@v4
         with:
-          path: |
-            **/node_modules
-          key: ${{ runner.os }}-${{ hashFiles('**/package-lock.json') }}
-      - uses: actions/setup-node@v3
-        with:
-          node-version: 20
+          node-version: 24
+          package-manager-cache: false
       - run: npm ci
       - run: npm run build
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npx semantic-release
 
   docs:
     runs-on: ubuntu-latest
-    needs: [ "build", "release" ]
+    needs: ["build", "release"]
     if: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{github.ref}}
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v3
         with:
           node-version: 20
@@ -141,29 +141,46 @@ jobs:
       - run: |
           VERSION=$(npm pkg get version | tr -d '"')
           echo "version=$VERSION" >> $GITHUB_ENV
-      - run: npm run build-storybook -- -o docs
-      - name: publish version
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs
-          destination_dir: v${{ env.version }}
-      - name: publish latest
-        uses: peaceiris/actions-gh-pages@v4
+      - run: |
+          npm run build-storybook -- -o /tmp/storybook-out
+      - run: |
+          git fetch origin gh-pages
+          git checkout gh-pages
+      - name: prepare version directory
+        run: |
+          rm -rf "v${{ env.version }}"
+          cp -r /tmp/storybook-out "v${{ env.version }}"
+          git add "v${{ env.version }}"
+      - name: update latest symlink
         if: ${{ github.ref == 'refs/heads/master' }}
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs
-          destination_dir: latest
+        run: |
+          rm -rf latest
+          ln -s "v${{ env.version }}" latest
+          git add latest
+      - name: generate index
+        run: |
+          node .scripts/generateIndex.js
+          cp .out/index.html index.html
+          cp .out/index.css index.css
+          git add index.html index.css
+      - name: push to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "deploy: v${{ env.version }} (${{ github.sha }})"
+          git push origin gh-pages
+
+  sync-dev:
+    name: Sync dev with master
+    needs: ["release"]
+    if: ${{ github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/checkout@v4
         with:
-         fetch-depth: 0
-         ref: gh-pages
-      - name: generate index.html
-        run: node .scripts/generateIndex.js
-      - name: update index.html
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./.out
-          keep_files: true
+          fetch-depth: 0
+          ref: dev
+      - name: Merge master into dev
+        run: |
+          git merge origin/master --no-edit
+          git push

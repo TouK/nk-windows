@@ -57,6 +57,81 @@ context("WM", () => {
     cy.document().matchImage({ screenshotConfig });
   });
 
+  it("should expand window to viewport edge on resize handle double click", () => {
+    const margin = 10;
+    // cy.dblclick() fires mouseup before React commits the resize start, so the resize would never stop
+    const click = (handle) => {
+      cy.get("@window").find(handle).trigger("mousedown", { button: 0, force: true });
+      cy.wait(50);
+      cy.get("@window").find(handle).trigger("mouseup", { force: true });
+    };
+    const doubleClick = (handle) => {
+      click(handle);
+      click(handle);
+    };
+    cy.viewport(1280, 720);
+    cy.contains("not modal").click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    cy.get("@window").then(($window) => {
+      const { left, bottom } = $window[0].getBoundingClientRect();
+      doubleClick(".resize-handle-top");
+      cy.get("@window").should(($el) => {
+        const box = $el[0].getBoundingClientRect();
+        expect(box.top).to.be.closeTo(margin, 1);
+        expect(box.left).to.be.closeTo(left, 1);
+        expect(box.bottom).to.be.closeTo(bottom, 1);
+      });
+    });
+    doubleClick(".resize-handle-bottomRight");
+    cy.get("@window").should(($el) => {
+      const box = $el[0].getBoundingClientRect();
+      expect(box.top).to.be.closeTo(margin, 1);
+      expect(box.right).to.be.closeTo(1280 - margin, 1);
+      expect(box.bottom).to.be.closeTo(720 - margin, 1);
+    });
+  });
+
+  it("should restore window to its position and content size", () => {
+    cy.viewport(1280, 720);
+    cy.contains("button", /^add\(\)$/).click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    cy.get("@window").contains("button", "add line").click();
+    cy.wait(defaultWait);
+    cy.get("@window").then(($window) => {
+      const { left, top, height } = $window[0].getBoundingClientRect();
+      cy.get("@window").find("button[name='zoom']").click();
+      cy.get("@window").should(($el) => {
+        expect($el[0].getBoundingClientRect().top).to.be.closeTo(0, 1);
+      });
+      cy.get("@window").find("button[name='zoom']").click();
+      cy.get("@window").should(($el) => {
+        const box = $el[0].getBoundingClientRect();
+        expect(box.left).to.be.closeTo(left, 1);
+        expect(box.top).to.be.closeTo(top, 1);
+        expect(box.height).to.be.closeTo(height, 1);
+        expect($el[0].style.height).to.equal("auto");
+      });
+      cy.get("@window").contains("button", "add line").click();
+      cy.get("@window").should(($el) => {
+        expect($el[0].getBoundingClientRect().height).to.be.greaterThan(height + 1);
+      });
+    });
+  });
+
+  it("should center window opened maximized on restore", () => {
+    cy.viewport(1280, 720);
+    cy.contains("button", /^add\(danger, maximized\)$/).click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    cy.wait(defaultWait);
+    cy.get("@window").find("button[name='zoom']").click();
+    cy.get("@window").should(($el) => {
+      const box = $el[0].getBoundingClientRect();
+      expect(box.height).to.be.lessThan(720 - 20);
+      expect(box.left + box.width / 2).to.be.closeTo(1280 / 2, 1);
+      expect($el[0].style.height).to.equal("auto");
+    });
+  });
+
   it("should round translation coords", () => {
     cy.contains("not modal").click();
     cy.get("[data-testid='window-frame']")
@@ -88,7 +163,12 @@ context("WM", () => {
     cy.wait(1000);
     cy.contains("initial position").click();
     cy.contains("[data-testid='window-frame']", "initial position").should("be.visible").as("window2");
-    cy.get("@window1").should("be.visible");
     cy.get("@window2").should("be.visible");
+    // the global window stays above the modal mask, the modal window opened later covers its right part
+    cy.get("@window1").should(($el) => {
+      const box = $el[0].getBoundingClientRect();
+      const hit = $el[0].ownerDocument.elementFromPoint(box.left + 20, box.top + box.height / 2);
+      expect($el[0].contains(hit)).to.equal(true);
+    });
   });
 });
