@@ -121,10 +121,15 @@ const surfaceClass = css({
 const windowClass = css({
   boxSizing: "border-box",
   overflow: "visible",
-  backfaceVisibility: "hidden",
-  perspective: "1000",
-  willChange: "transform, top, left, minWidth, minHeight, width, height",
 });
+
+// a permanent compositing layer breaks the content in Chrome on macOS (backdrop-filter inside an SVG foreignObject flickers),
+// so the frame gets its own layer only while it moves
+function setMoving(node: HTMLElement | null, moving: boolean) {
+  if (node) {
+    node.style.willChange = moving ? "transform" : "";
+  }
+}
 
 export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFrameProps>>((props, windowRef) => {
   const {
@@ -295,6 +300,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   const onDragStart = useCallback<RndDragCallback>(
     (e) => {
       touch();
+      setMoving(rndNodeRef.current, true);
       if (e.type !== "mousedown") {
         return;
       }
@@ -309,6 +315,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
 
   const onDragStop = useCallback(
     (e, { x, y }) => {
+      setMoving(rndNodeRef.current, false);
       if (!dragging.current) {
         return;
       }
@@ -344,6 +351,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
 
   const onResizeStart = useCallback(() => {
     touch();
+    setMoving(rndNodeRef.current, true);
     const { width, height } = getFrameRect();
     setSize({ width, height });
   }, [getFrameRect, touch]);
@@ -352,6 +360,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
 
   const onResizeStop = useCallback<RndResizeCallback>(
     (e, direction, el, delta, position) => {
+      setMoving(el, false);
       const { width, height } = el.getBoundingClientRect();
       const box = { ...position, width, height };
 
