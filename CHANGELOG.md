@@ -1,3 +1,10 @@
+# [1.12.0-beta.2](https://github.com/TouK/nk-windows/compare/v1.12.0-beta.1...v1.12.0-beta.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* promote the window to its own compositing layer only while it is dragged or resized ([38acd90](https://github.com/TouK/nk-windows/commit/38acd9074fbf68964b8876518cd001f1b7eeaf8b))
+
 # [1.12.0-beta.1](https://github.com/TouK/nk-windows/compare/v1.11.0...v1.12.0-beta.1) (2026-12-06)
 
 
