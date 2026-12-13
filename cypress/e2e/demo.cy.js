@@ -132,6 +132,50 @@ context("WM", () => {
     });
   });
 
+  it("should not start a text selection when dragging a window", () => {
+    cy.viewport(1280, 720);
+    cy.contains("not modal").click();
+    cy.contains("not modal").click();
+    cy.get("[data-testid='window-frame']").should("have.length", 2);
+    cy.get("[data-testid='window-frame']").first().as("first");
+    cy.get("[data-testid='window-frame']").last().as("second");
+    cy.get("@second").should(($el) => {
+      expect($el[0].contains($el[0].ownerDocument.activeElement)).to.equal(true);
+    });
+
+    // the browser starts a selection on mousedown, it would grow over the page while dragging
+    cy.get("@first")
+      .find(".drag-handle")
+      .first()
+      .then(($handle) => {
+        const { left, top } = $handle[0].getBoundingClientRect();
+        const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, clientX: left + 5, clientY: top + 5 });
+        $handle[0].dispatchEvent(event);
+        expect(event.defaultPrevented).to.equal(true);
+      });
+    cy.get("@first").find(".drag-handle").first().trigger("mouseup", { force: true });
+
+    // the window still gets focus and comes to front
+    cy.get("@first").should(($el) => {
+      expect($el[0].contains($el[0].ownerDocument.activeElement)).to.equal(true);
+    });
+    cy.get("[data-testid='window-frame']").should(($frames) => {
+      const zIndex = (el) => Number(el.parentElement.style.zIndex);
+      expect(zIndex($frames[0])).to.be.greaterThan(zIndex($frames[1]));
+    });
+  });
+
+  it("should keep the window on its own compositing layer only while it moves", () => {
+    cy.contains("not modal").click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    // a permanent layer makes backdrop-filter inside SVG foreignObject of the content flicker in Chrome on macOS
+    cy.get("@window").should("have.css", "will-change", "auto");
+    cy.get("@window").find(".drag-handle").first().trigger("mousedown", 5, 5, { button: 0 });
+    cy.get("@window").should("have.css", "will-change", "transform");
+    cy.get("@window").find(".drag-handle").first().trigger("mouseup", { force: true });
+    cy.get("@window").should("have.css", "will-change", "auto");
+  });
+
   it("should round translation coords", () => {
     cy.contains("not modal").click();
     cy.get("[data-testid='window-frame']")
@@ -169,6 +213,64 @@ context("WM", () => {
       const box = $el[0].getBoundingClientRect();
       const hit = $el[0].ownerDocument.elementFromPoint(box.left + 20, box.top + box.height / 2);
       expect($el[0].contains(hit)).to.equal(true);
+    });
+  });
+});
+
+context("WM with custom surface", () => {
+  beforeEach(() => {
+    cy.viewport(1280, 720);
+    cy.visit("iframe.html?args=&id=demo--custom-surface&viewMode=story");
+  });
+
+  const getSurface = () => cy.get("[data-testid='window']").parent();
+
+  it("should draw the window with the custom surface", () => {
+    cy.contains("with title").click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    getSurface().as("surface");
+
+    // the frame only positions the window, the look comes from the surface
+    cy.get("@window").should(($el) => {
+      const style = getComputedStyle($el[0]);
+      expect(style.backgroundColor).to.equal("rgba(0, 0, 0, 0)");
+      expect(style.boxShadow).to.equal("none");
+    });
+    cy.get("@surface").should(($el) => {
+      const style = getComputedStyle($el[0]);
+      expect(style.borderTopLeftRadius).to.equal("24px");
+      expect(style.overflow).to.equal("hidden");
+      // focused window (autofocus), state from the surface props
+      expect(style.boxShadow).to.contain("rgba(0, 130, 194, 0.8)");
+    });
+
+    // the surface fills the frame and its rounded corner is not drawn
+    cy.get("@window").should(($el) => {
+      const frame = $el[0].getBoundingClientRect();
+      const surface = $el[0].querySelector("[data-testid='window']").parentElement;
+      const box = surface.getBoundingClientRect();
+      expect(box.width).to.be.closeTo(frame.width, 1);
+      expect(box.height).to.be.closeTo(frame.height, 1);
+      const doc = $el[0].ownerDocument;
+      expect(surface.contains(doc.elementFromPoint(frame.left + 2, frame.top + 2))).to.equal(false);
+      expect(surface.contains(doc.elementFromPoint(frame.left + frame.width / 2, frame.top + 2))).to.equal(true);
+    });
+
+    // maximized window gets square corners
+    cy.get("@window").find("button[name='zoom']").click();
+    cy.get("@window").should(($el) => {
+      expect($el[0].getBoundingClientRect().top).to.be.closeTo(0, 1);
+    });
+    cy.get("@surface").should(($el) => {
+      expect(getComputedStyle($el[0]).borderTopLeftRadius).to.equal("0px");
+    });
+  });
+
+  it("should give window data to the surface through a window hook", () => {
+    cy.contains("button", /^add\(danger\)$/).click();
+    cy.get("[data-testid='window-frame']").should("be.visible");
+    getSurface().should(($el) => {
+      expect(getComputedStyle($el[0]).backgroundColor).to.equal("rgba(255, 120, 120, 0.35)");
     });
   });
 });

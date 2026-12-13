@@ -30,9 +30,9 @@ export function useScrollFix(el: EventTarget) {
         }
       }
     };
-    visualViewport?.addEventListener("scroll", listener);
+    window.visualViewport?.addEventListener("scroll", listener);
     return () => {
-      visualViewport?.removeEventListener("scroll", listener);
+      window.visualViewport?.removeEventListener("scroll", listener);
     };
   }, [el]);
 }

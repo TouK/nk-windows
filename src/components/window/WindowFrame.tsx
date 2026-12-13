@@ -3,22 +3,25 @@ import { isEqual } from "lodash";
 import { mapValues } from "lodash/fp";
 import React, { forwardRef, PropsWithChildren, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import FocusLock from "react-focus-lock";
-import { HandleClasses, Position, Rnd, RndResizeCallback } from "react-rnd";
+import { HandleClasses, Position, Rnd, RndDragCallback, RndResizeCallback } from "react-rnd";
 import { CSSTransition } from "react-transition-group";
 import { useDebounce, useMutationObserver, usePreviousDifferent, usePreviousImmediate } from "rooks";
 import { DRAG_HANDLE_CLASS_NAME, DRAG_PREVENT_CLASS_NAME, RESIZE_HANDLE_CLASS_NAME } from "../../consts";
 import { useViewportSize } from "../../hooks";
 import { useScrollFix } from "../../hooks/useScrollFix";
 import { useFrameTheme } from "../../themeHooks";
-import { LayoutData } from "../../types";
+import { LayoutData, WindowWithOrder } from "../../types";
 import { random } from "../../utils";
 import { defaultFadeAnimation } from "../getFadeInAnimation";
 import { SnapMask } from "./SnapMask";
 import { Coords, Side, Size } from "./types";
 import { Box, useSnapAreas } from "./useSnapAreas";
 import { useSnapSide } from "./useSnapSide";
+import { WindowSurface, WindowSurfaceComponent } from "./WindowSurface";
 
 interface WindowFrameProps {
+  data: WindowWithOrder;
+  Surface?: WindowSurfaceComponent;
   focusGroup?: string;
   zIndex?: number;
   randomizePosition?: number;
@@ -107,16 +110,31 @@ const focusWrapperClass = css({
   outline: "none",
 });
 
+const surfaceClass = css({
+  boxSizing: "border-box",
+  flex: 1,
+  display: "flex",
+  minWidth: 0,
+  minHeight: 0,
+});
+
 const windowClass = css({
   boxSizing: "border-box",
   overflow: "visible",
-  backfaceVisibility: "hidden",
-  perspective: "1000",
-  willChange: "transform, top, left, minWidth, minHeight, width, height",
 });
+
+// a permanent compositing layer breaks the content in Chrome on macOS (backdrop-filter inside an SVG foreignObject flickers),
+// so the frame gets its own layer only while it moves
+function setMoving(node: HTMLElement | null, moving: boolean) {
+  if (node) {
+    node.style.willChange = moving ? "transform" : "";
+  }
+}
 
 export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFrameProps>>((props, windowRef) => {
   const {
+    data,
+    Surface = WindowSurface,
     focusGroup,
     zIndex,
     randomizePosition,
@@ -131,6 +149,8 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   const { minWidth = props.minWidth ?? 400, minHeight = props.minHeight ?? 140 } = layoutData;
   const ref = useRef<HTMLDivElement>();
   const rndNodeRef = useRef<HTMLElement>(null);
+  // the box of the whole window, the surface (with its border) is drawn between it and the content wrapper
+  const getFrameRect = useCallback(() => (rndNodeRef.current || ref.current).getBoundingClientRect(), []);
   const rndRef = useCallback((instance: InstanceType<typeof Rnd>) => {
     rndNodeRef.current = instance?.resizableElement?.current || null;
   }, []);
@@ -144,7 +164,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
     };
   });
 
-  const { focusWrapperTheme, windowTheme, windowMargin } = useFrameTheme();
+  const { windowTheme, windowMargin } = useFrameTheme();
   const dragging = useRef(false);
 
   const [touched, _setTouched] = useState(false);
@@ -156,7 +176,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   const forceCenterWindow = useCallback(
     (initialPosition: Coords) => {
       if (ref.current) {
-        const { height, width } = ref.current.getBoundingClientRect();
+        const { height, width } = getFrameRect();
         const center = {
           x: Math.max(0, (viewport.width - width) / 2 + randomOffset.x),
           y: Math.max(0, (viewport.height * 0.75 - height) / 2 + randomOffset.y),
@@ -170,17 +190,17 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
         );
       }
     },
-    [randomOffset, viewport.height, viewport.width],
+    [getFrameRect, randomOffset, viewport.height, viewport.width],
   );
 
   const centerWindow = useCallback(() => {
-    const { height, width } = ref.current.getBoundingClientRect();
+    const { height, width } = getFrameRect();
     const { right, bottom, left, top } = layoutData;
     forceCenterWindow({
       x: !(left >= 0) && right >= 0 ? viewport.width - right - width : left,
       y: !(top >= 0) && bottom >= 0 ? viewport.height - bottom - height : top,
     });
-  }, [forceCenterWindow, layoutData, viewport.height, viewport.width]);
+  }, [forceCenterWindow, getFrameRect, layoutData, viewport.height, viewport.width]);
 
   // the frame still has its maximized size in the first render after restore
   const wasMaximizedLastRender = usePreviousImmediate(maximized);
@@ -216,7 +236,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
 
   // setup position correction for screen edges
   const calcEdgePosition = useCallback(
-    (viewport, box: Box = ref.current.getBoundingClientRect()) => {
+    (viewport, box: Box = getFrameRect()) => {
       const width = size?.width || box?.width || 0;
       const height = size?.height || box?.height || 0;
       return roundCoords({
@@ -224,7 +244,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
         y: calcCoord(box.y, box.y + box.height, height, viewport.height, windowMargin),
       });
     },
-    [size, windowMargin],
+    [getFrameRect, size, windowMargin],
   );
 
   // it fixes an issue with  Maximum update depth exceeded  error
@@ -240,7 +260,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
   const savePosition = useCallback((position: Position) => !maximized && setPosition(roundCoords(position)), [maximized]);
 
   const [side, setSide] = useState<Side>(Side.none);
-  const getSnapSide = useSnapSide(ref);
+  const getSnapSide = useSnapSide(getFrameRect);
 
   const setFrameBox = useCallback((box: Box) => {
     const { y, height, width, x } = box;
@@ -277,8 +297,25 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
     }
   }, [getSnapSide, maximized, resizable]);
 
+  const onDragStart = useCallback<RndDragCallback>(
+    (e) => {
+      touch();
+      setMoving(rndNodeRef.current, true);
+      if (e.type !== "mousedown") {
+        return;
+      }
+      // react-draggable only makes the selection transparent while dragging, browsers with highlight inheritance show it anyway,
+      // so a drag must not start one (text and elements under the window got selected)
+      e.preventDefault();
+      // that also stops the browser from moving focus to the window (which brings it to front), do it the same way
+      ref.current?.focus({ preventScroll: true });
+    },
+    [touch],
+  );
+
   const onDragStop = useCallback(
     (e, { x, y }) => {
+      setMoving(rndNodeRef.current, false);
       if (!dragging.current) {
         return;
       }
@@ -297,9 +334,9 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
 
   const onEnter = useCallback(() => {
     sizeBeforeMaximize.current = size;
-    const { height, width } = ref.current.getBoundingClientRect();
+    const { height, width } = getFrameRect();
     setSize({ width, height });
-  }, [size]);
+  }, [getFrameRect, size]);
 
   const onExit = useCallback(() => {
     // keep the position from before maximize
@@ -314,14 +351,16 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
 
   const onResizeStart = useCallback(() => {
     touch();
-    const { width, height } = ref.current.getBoundingClientRect();
+    setMoving(rndNodeRef.current, true);
+    const { width, height } = getFrameRect();
     setSize({ width, height });
-  }, [touch]);
+  }, [getFrameRect, touch]);
 
   const lastResizeClick = useRef<{ direction: ResizeDirection; time: number }>();
 
   const onResizeStop = useCallback<RndResizeCallback>(
     (e, direction, el, delta, position) => {
+      setMoving(el, false);
       const { width, height } = el.getBoundingClientRect();
       const box = { ...position, width, height };
 
@@ -417,7 +456,7 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
             resizeHandleClasses={resizeHandleClasses}
             onDrag={onDrag}
             onMouseDown={touch}
-            onDragStart={touch}
+            onDragStart={onDragStart}
             onResizeStart={onResizeStart}
             onDragStop={onDragStop}
             dragHandleClassName={DRAG_HANDLE_CLASS_NAME}
@@ -436,20 +475,22 @@ export const WindowFrame = forwardRef<HTMLDivElement, PropsWithChildren<WindowFr
               returnFocus
               autoFocus
             >
-              <div
-                ref={ref}
-                onFocus={focus}
-                onBlur={blur}
-                onKeyDown={(event) => {
-                  event.key === "Escape" && onEscape?.();
-                  touch();
-                }}
-                tabIndex={-1}
-                className={cx(focusWrapperClass, focusWrapperTheme)}
-                data-testid="window"
-              >
-                {props.children}
-              </div>
+              <Surface data={data} focused={focused} maximized={maximized} className={surfaceClass}>
+                <div
+                  ref={ref}
+                  onFocus={focus}
+                  onBlur={blur}
+                  onKeyDown={(event) => {
+                    event.key === "Escape" && onEscape?.();
+                    touch();
+                  }}
+                  tabIndex={-1}
+                  className={focusWrapperClass}
+                  data-testid="window"
+                >
+                  {props.children}
+                </div>
+              </Surface>
             </FocusLock>
           </Rnd>
         </CSSTransition>

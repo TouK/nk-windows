@@ -2,7 +2,7 @@ import React from "react";
 import { ContentGetter } from "./demo/contentGetter";
 import { DebugButtons } from "./demo/DebugButtons";
 import { DemoWindowKind } from "./demo/DemoWindowKind";
-import { WindowManagerProvider } from "./index";
+import { WindowManagerComponents, WindowManagerProvider } from "./index";
 
 const Header: React.FC = () => {
   if (window["Cypress"]) return null;
@@ -19,10 +19,11 @@ const Header: React.FC = () => {
   );
 };
 
-const Demo: React.FC = () => {
+const Demo = ({ components }: { components?: Partial<WindowManagerComponents<DemoWindowKind>> }) => {
   return (
     <WindowManagerProvider<DemoWindowKind>
       contentGetter={ContentGetter}
+      components={components}
       theme={{
         colors: {
           focusColor: "#FF0000",

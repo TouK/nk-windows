@@ -1,12 +1,12 @@
-import React, { MutableRefObject, useCallback } from "react";
+import { useCallback } from "react";
 import { useViewportSize } from "../../hooks";
 import { Side } from "./types";
 
-export function useSnapSide(ref: MutableRefObject<HTMLDivElement | undefined>) {
+export function useSnapSide(getRect: () => DOMRect) {
   const viewport = useViewportSize();
   return useCallback(
     (threshold = 15): Side => {
-      const { top, left, right, bottom } = ref.current?.getBoundingClientRect();
+      const { top, left, right, bottom } = getRect();
 
       let side = Side.none;
       if (top <= threshold) {
@@ -23,6 +23,6 @@ export function useSnapSide(ref: MutableRefObject<HTMLDivElement | undefined>) {
       }
       return side;
     },
-    [ref, viewport?.height, viewport?.width],
+    [getRect, viewport?.height, viewport?.width],
   );
 }

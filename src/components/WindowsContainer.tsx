@@ -6,14 +6,16 @@ import { defaultFadeAnimation } from "./getFadeInAnimation";
 import { ModalMask } from "./ModalMask";
 import { Window } from "./window/Window";
 import { ContentGetter } from "./window/WindowContent";
+import { WindowSurfaceComponent } from "./window/WindowSurface";
 import { WindowsViewport } from "./WindowsViewport";
 
 interface WindowsContainerProps {
   container?: HTMLElement;
   contentGetter: ContentGetter;
+  Surface?: WindowSurfaceComponent;
 }
 
-export function WindowsContainer({ container = document.body, contentGetter }: WindowsContainerProps) {
+export function WindowsContainer({ container = document.body, contentGetter, Surface }: WindowsContainerProps) {
   const { windows } = useWindowManager();
 
   return createPortal(
@@ -29,7 +31,7 @@ export function WindowsContainer({ container = document.body, contentGetter }: W
               </CSSTransition>
             ),
             <CSSTransition nodeRef={windowRef} key={d.id} timeout={250} classNames={defaultFadeAnimation}>
-              <Window ref={windowRef} data={d} contentGetter={contentGetter} />
+              <Window ref={windowRef} data={d} contentGetter={contentGetter} Surface={Surface} />
             </CSSTransition>,
           ];
         })
