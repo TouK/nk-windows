@@ -165,6 +165,17 @@ context("WM", () => {
     });
   });
 
+  it("should keep the window on its own compositing layer only while it moves", () => {
+    cy.contains("not modal").click();
+    cy.get("[data-testid='window-frame']").should("be.visible").as("window");
+    // a permanent layer makes backdrop-filter inside SVG foreignObject of the content flicker in Chrome on macOS
+    cy.get("@window").should("have.css", "will-change", "auto");
+    cy.get("@window").find(".drag-handle").first().trigger("mousedown", 5, 5, { button: 0 });
+    cy.get("@window").should("have.css", "will-change", "transform");
+    cy.get("@window").find(".drag-handle").first().trigger("mouseup", { force: true });
+    cy.get("@window").should("have.css", "will-change", "auto");
+  });
+
   it("should round translation coords", () => {
     cy.contains("not modal").click();
     cy.get("[data-testid='window-frame']")
