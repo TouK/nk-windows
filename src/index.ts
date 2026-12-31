@@ -6,5 +6,6 @@ export { useWindowManager, useOverflow, useContentScroll, useWindowContext } fro
 export { WindowManager as WindowManagerProvider, WindowManagerComponents } from "./components/WindowManager";
 export { WindowSurfaceProps, WindowSurfaceOwnProps, WindowSurfaceComponent } from "./components/window/WindowSurface";
 export { DefaultContent, DefaultContentProps } from "./components/window/DefaultContent";
+export { ScrollContainer, ScrollContainerProps } from "./components/window/content/ScrollContainer";
 export * as DefaultComponents from "./components/window/defaultComponents";
 export { DRAG_PREVENT_CLASS_NAME } from "./consts";
