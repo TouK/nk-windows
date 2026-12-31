@@ -1,3 +1,10 @@
+# [1.13.0-beta.1](https://github.com/TouK/nk-windows/compare/v1.12.0...v1.13.0-beta.1) (2026-12-31)
+
+
+### Features
+
+* export ScrollContainer, the scrolling element with edge shadows used by window content ([de587aa](https://github.com/TouK/nk-windows/commit/de587aab4b63d8661909a2923ba5a48da3b84bb3))
+
 # [1.12.0](https://github.com/TouK/nk-windows/compare/v1.11.0...v1.12.0) (2026-12-13)
 
 
