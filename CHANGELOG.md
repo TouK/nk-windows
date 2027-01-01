@@ -1,3 +1,17 @@
+# [1.13.0-beta.2](https://github.com/TouK/nk-windows/compare/v1.13.0-beta.1...v1.13.0-beta.2) (2027-01-01)
+
+
+### Features
+
+* let the shadows of ScrollContainer be restyled by class names or a shadowClassName prop ([d1154ff](https://github.com/TouK/nk-windows/commit/d1154fffaae8738863798d8283ae0ad0c1b89c90))
+
+# [1.13.0-beta.1](https://github.com/TouK/nk-windows/compare/v1.12.0...v1.13.0-beta.1) (2026-12-31)
+
+
+### Features
+
+* export ScrollContainer, the scrolling element with edge shadows used by window content ([de587aa](https://github.com/TouK/nk-windows/commit/de587aab4b63d8661909a2923ba5a48da3b84bb3))
+
 # [1.12.0](https://github.com/TouK/nk-windows/compare/v1.11.0...v1.12.0) (2026-12-13)
 
 
