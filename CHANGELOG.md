@@ -1,3 +1,10 @@
+# [1.13.0-beta.2](https://github.com/TouK/nk-windows/compare/v1.13.0-beta.1...v1.13.0-beta.2) (2027-01-01)
+
+
+### Features
+
+* let the shadows of ScrollContainer be restyled by class names or a shadowClassName prop ([d1154ff](https://github.com/TouK/nk-windows/commit/d1154fffaae8738863798d8283ae0ad0c1b89c90))
+
 # [1.13.0-beta.1](https://github.com/TouK/nk-windows/compare/v1.12.0...v1.13.0-beta.1) (2026-12-31)
 
 
